@@ -1,0 +1,65 @@
+# FITORA Final Integration Audit
+
+**Audit date:** 2026-11-23
+**Requested repository/branch:** `kadasantha/fitora-web`, `development`
+**Audited checkout:** `E:\Dasantha`, local branch `develop` (dirty working tree). No branch switch, reset, commit, or push was performed. Existing local changes were preserved.
+**Method:** source/route/schema inspection, automated service/database tests, type checking, lint, production build, and attempted local browser/HTTP smoke verification. No paid AI request was made and no live database records were edited or deleted.
+
+## Results by feature
+
+Status terms: **Pass** means the listed code path has automated coverage; **Partial** means some required behavior is implemented but limitations remain; **Not browser-verified** means no browser workflow was observed in this audit. Passing service tests do not imply that the visual flow was browser-tested.
+
+| Feature | Route | Frontend status | Backend status | Database status | Permissions status | Test result | Remaining problems |
+|---|---|---|---|---|---|---|---|
+| Customer registration, login, session, reset | `/register`, `/login`, `/forgot-password`, `/reset-password`; `/api/auth/*` | Implemented | Password hashing, secure session cookie, reset and revocation flows implemented | SQLite users, sessions, reset records | Server-side roles and ownership checks | Automated auth/session/reset tests pass | Browser form flow not verified; mail delivery for password reset is not configured (development reset flow only) |
+| Customer profile and addresses | `/account`, account popups; `/api/account/settings`, `/api/account/addresses/*` | Implemented | Profile, email, address CRUD and deactivation services implemented | SQLite profile/address persistence | Customer ownership enforced | Profile update, default address, isolation tests pass | Browser workflow not verified; no full user-facing session/device management |
+| Product catalogue and administration | `/shop`, `/admin/products`; `/api/store/products`, `/api/admin/products*` | Listing, search suggestions, filters, quick view and product details implemented | Admin create/edit/publish/archive and customer publication filters implemented | SQLite products, categories, images, variants, product metadata | Admin-only mutations; unpublished items excluded from public listing | Product lifecycle, search and pagination tests pass | Browser image upload/zoom and admin publication not verified; size charts and prices remain prototype data where seeded |
+| Inventory and suppliers | `/admin/inventory`; `/api/admin/inventory*` | Inventory, supplier, PO and receiving controls implemented | Variant stock, low-stock thresholds, receiving, adjustments and movement history implemented transactionally | SQLite inventory movements, suppliers, purchase orders and receipts | Role permissions applied to write operations | Receiving, idempotence, stock movement and storefront quantity tests pass | Browser workflow not verified; audit report stock movement detail is bounded to 500 rows |
+| Cart and wishlist | Header popups, `/cart`; `/api/cart`, `/api/wishlist` | Cart and favorite panels implemented | Variant/quantity changes validated from stored product and stock; guest merge supported | SQLite account and guest cart/wishlist tables | Ownership and guest-token scoping enforced | Add/change/refresh/remove and guest merge tests pass | Browser interaction not verified |
+| Checkout, payments and order creation | `/checkout`; `/api/checkout`, `/api/checkout/promotion` | Address, shipping, coupon and payment selection UI implemented | Backend recalculates totals, validates stock and creates idempotent orders with reservations | SQLite order, item, address, promotion and stock-reservation snapshots | Customer owns checkout/order; payment actions restricted to authorized staff | COD, decline, insufficient stock, duplicate submission, shipping and coupon snapshot tests pass | No real gateway; bank transfers are manually verified; browser checkout not verified |
+| Staff and role management | `/admin/staff`, `/staff`; `/api/admin/staff`, `/api/staff/workspace` | Responsive role-specific workspace and admin staff tools implemented | Account provisioning, task assignment, permission narrowing and deactivation implemented | SQLite staff, task, activity and notification records | Privilege assignment and operational permissions checked server-side | Staff creation, changes, task isolation and deactivation tests pass | Browser access/menu flow not verified |
+| Order fulfillment and delivery | `/staff`, `/api/staff/orders*`, `/account/orders` | Queue, picking/packing controls, packing slip, tracking and customer history implemented | Valid transitions, shipment events, COD collection and one-time inventory deduction implemented | SQLite order history, reservations, shipment and tracking events | Staff assignment and role restrictions; customer order ownership | Lifecycle test covers picking, packing, dispatch, failed delivery, COD and tracking | Browser workflow not verified; courier integration is intentionally manual |
+| Returns, exchanges and refunds | `/staff/returns`, account order details; `/api/returns*`, `/api/staff/returns` | Customer request and staff review/inspection screens implemented | Eligibility, approvals, restock/exchange reservation and duplicate refund guards implemented | SQLite return, evidence, inspection, refund and stock movement records | Customer ownership; support/manager/inventory/admin responsibilities scoped | Return/reject/damage/restock/exchange/manual refund tests pass | Browser workflow not verified; refund entry records a completed external/manual refund and does not send money |
+| Coupons and promotions | `/admin/promotions`, `/checkout`; `/api/admin/promotions*`, `/api/checkout/promotion` | Promotion editor and checkout application UI implemented | Server-side eligibility, caps, expiry, restrictions and non-stacking applied atomically | SQLite promotion and redemption snapshots | Admin-only management; customer-scoped redemption limit | Discount calculation, expiry, restrictions, usage caps and free shipping tests pass | Browser checkout/editor not verified |
+| Reviews, support and notifications | `/admin/reviews`, `/staff/support`, account popups; `/api/store/products/[id]/reviews`, `/api/support/*`, `/api/notifications` | Review forms/moderation, ticket panels, notification drawer implemented; account popup links enabled | Verified-purchase review gate, moderation, ticket lifecycle, read states and event creation implemented | SQLite reviews, support history, notifications | Customer ownership and staff/admin permissions enforced | Reviews, moderation, support ownership and notification state tests pass | Browser flows not verified; no email provider integration |
+| Website content and store settings | `/admin/content`, `/content/[slug]`; `/api/admin/content`, `/api/store/content` | Content/settings editor and public content pages implemented | Draft/publication filtering, validated image upload and setting updates implemented | SQLite content, media metadata and settings; existing shipping/product tables reused | Admin writes; unpublished content and protected media access controlled | Publication, draft privacy, footer/contact and shipping persistence tests pass | Browser upload/publication not verified; currency is LKR-only |
+| Admin dashboard, reports and audit | `/admin`, `/admin/reports`, `/admin/ai`, `/admin/audit`; `/api/admin/analytics` | Metrics, date filters, CSV and audit/AI views implemented | Live SQLite aggregates and redacted generation/audit metadata implemented | SQLite order, inventory, user, AI and audit records | Admin endpoints require report/settings permissions | Aggregates, date bounds, redaction, audit search and authorization tests pass | Browser views not verified; cost is unavailable without verified provider charge data; retention/pruning is not implemented |
+| AI virtual try-on | `/settings`, account/product popups; `/api/profile*`, `/api/try-on*` | Upload/settings, product Fit On, result/history/compare/download interfaces implemented | Server-side OpenAI integration, mock boundary, protected compositing, caching and validation implemented | Private fitting reference BLOBs, profile media and try-on history in SQLite/filesystem | Per-customer profile scope and private media checks are implemented | Mocked fitting, protected-pixel, cache invalidation and identity/outline checks pass; migration regression test passes | No paid request or model availability check performed. Results remain heuristic and body proportions/fit are not guaranteed. |
+| SQLite migration and restart safety | App initialization in `src/lib/db.ts`, `src/lib/store.ts` | Not applicable | Additive initialization, compatibility column checks and one-time legacy fitting-reference migration implemented | `CREATE TABLE IF NOT EXISTS`, column introspection, constraints and transactions used | N/A | Isolated one-time migration/deletion regression test passes | No migration ledger/rollback mechanism; no migration against the existing user DB or application close/reopen test was run. |
+
+## End-to-end checklist (A–O)
+
+| ID | Workflow | Evidence / result |
+|---|---|---|
+| A | Admin publishes product → customer sees it | Product lifecycle test verifies publication filter. Pass at service/database level; browser not verified. |
+| B | Inventory receives stock → available quantity updates | Inventory receiving and storefront stock tests pass. |
+| C | Register → login → save address | Registration/session and address persistence/ownership tests pass as related workflows; not one browser sequence. |
+| D | Browse → select variant → cart → checkout | Catalogue/cart/checkout tests cover stored variants and server prices; not one browser sequence. |
+| E | COD order → staff queue → stock reserved | Checkout/order tests verify atomic reservation and staff visibility. |
+| F | Pick → pack → dispatch → customer tracking | Fulfillment lifecycle test passes, including tracking updates. |
+| G | Return → review → refund/exchange → inventory | Return workflow tests pass for eligibility, reject, damaged/resellable inspection, restock, exchange and duplicate refund guard. |
+| H | Coupon → checkout → saved total | Coupon test verifies server-calculated discount and order redemption snapshot. |
+| I | Upload → prepare → product → mocked Fit On | Mocked AI tests cover fitting, caching, protected regions and photo invalidation. Paid API excluded. |
+| J | Unauthorized role access denied | API/service permission and ownership tests pass. |
+| K | Customer data private | Account, wishlist, orders, support and fitting ownership tests cover isolation; browser/media security not externally pen-tested. |
+| L | Records survive migration/restart | Additive migration structure inspected; isolated one-time legacy private-base migration/deletion regression test passes. Live database/restart survival is **not verified**. |
+| M | Dashboard/analytics reflect stored data | SQLite aggregate/date/report tests pass. |
+| N | Notifications, reviews, support | Persistence, ownership, moderation and read-state tests pass. |
+| O | Visible functional buttons/forms work | Code and service tests cover advertised operations, but a full browser check was blocked; visual and interaction regressions remain unverified. |
+
+## Checks run
+
+- `npm run typecheck` — passed.
+- `npm run lint` — passed.
+- `npm test` — **39/39 passed** (2026-11-23), including the new legacy migration regression test.
+- `npx next build --webpack` — passed before the final migration-marker code change and generated 51 application pages and all listed API routes. Repeated builds after that small change failed with Windows `EPERM` while creating build directories, so the final source revision does not have a successful production build.
+- `npm run build` (Turbopack) — failed before compilation while Windows denied canonicalization of `E:\Dasantha`.
+- Browser smoke — attempted but not completed. The CUA browser service timed out; direct local HTTP requests were denied by the environment's loopback socket permissions. A pre-existing Next dev-server lock was also present. Do not treat browser workflows as verified.
+- Live AI/payment service, real payment/refund, migration against the user's database, and production deployment — not run.
+
+## Integration findings and recommended follow-up
+
+1. Resolve local branch provenance (`develop`) against requested remote branch (`development`) before any branch update or push. Preserve the dirty checkout.
+2. Add a versioned migration ledger/rollback and documented backup/restore verification; test on a disposable copy and prove records survive close/reopen.
+3. Run the full customer/admin/staff flows in a browser once the local app can bind to a permitted port. Prioritize size-chart modal responsiveness, product image upload/publication, checkout and profile popups.
+4. Verify configured OpenAI model and live image quality only in an explicitly authorized environment; this audit made no paid calls.
